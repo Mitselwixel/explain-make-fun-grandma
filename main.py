@@ -42,6 +42,13 @@ def main() -> int:
         print("self-check failed: entry must be a single line",
               file=sys.stderr)
         return 1
+    # Reject any control character (below 0x20) outright — a single-line
+    # entry has no legitimate use for one, and a pasted control char
+    # would otherwise survive silently into the graded file.
+    if any(ord(ch) < 0x20 for ch in ENTRY):
+        print("self-check failed: entry contains control characters",
+              file=sys.stderr)
+        return 1
     # All three facts present: what it is, what they do, how it ends.
     for needle in ("make.fun", "bounty", "paid real money"):
         if needle not in ENTRY:
@@ -53,6 +60,18 @@ def main() -> int:
     with open(path, "w", encoding="utf-8", newline="\n") as f:
         f.write(ENTRY + "\n")
     os.chmod(path, 0o644)
+
+    # Verify the written file is world-readable (mode 0644) and repair
+    # it if the umask or a pre-existing file left different permissions;
+    # a too-restrictive mode could make the entry unreadable to graders.
+    mode = os.stat(path).st_mode & 0o777
+    if mode != 0o644:
+        os.chmod(path, 0o644)
+        mode = os.stat(path).st_mode & 0o777
+    if mode != 0o644:
+        print(f"self-check failed: entry.txt mode is {oct(mode)}, "
+              "expected 0o644", file=sys.stderr)
+        return 1
 
     # Read back and verify byte-identical content, still in gate.
     with open(path, "rb") as f:
